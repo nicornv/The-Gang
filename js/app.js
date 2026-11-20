@@ -410,7 +410,9 @@ function renderCommunityCards(cards) {
                 extraClass: isFreshlyDealt ? 'card-anim-flip' : ''
             });
             if (isFreshlyDealt) {
-                el.style.animationDelay = `${(i - prevCommunityCount) * 0.15}s`;
+                // Revelación rítmica secuencial estilo PokerStars: 0.12s entre cartas consecutivas
+                const stepOffset = i - prevCommunityCount;
+                el.style.animationDelay = `${stepOffset * 0.12}s`;
             }
             container.appendChild(el);
         } else {
@@ -604,6 +606,19 @@ function renderPokerStarsSeats(state) {
     const total = state.players.length;
     if (total === 0) return;
 
+    // Detectar nuevo reparto de ronda para animar el vuelo de cartas a cada asiento
+    const isNewRoundDeal = (state.phase === 'preflop' && state.round !== lastRoundNumber);
+    if (isNewRoundDeal) {
+        lastRoundNumber = state.round;
+        if (typeof soundManager !== 'undefined') {
+            if (typeof soundManager.playShuffle === 'function') {
+                soundManager.playShuffle();
+            } else if (typeof soundManager.playCardDeal === 'function') {
+                soundManager.playCardDeal();
+            }
+        }
+    }
+
     // Jugador local siempre abajo al centro (6 o'clock)
     const myIndex = state.players.findIndex(p => p.id === myPlayerId);
     const sortedPlayers = [];
@@ -661,8 +676,12 @@ function renderPokerStarsSeats(state) {
         if (player.cards && player.cards.length === 2) {
             const cardsRow = document.createElement('div');
             cardsRow.className = 'seat-cards-row';
-            cardsRow.appendChild(createCardElement(player.cards[0]));
-            cardsRow.appendChild(createCardElement(player.cards[1]));
+            cardsRow.appendChild(createCardElement(player.cards[0], {
+                extraClass: isNewRoundDeal ? 'seat-card-deal-1' : ''
+            }));
+            cardsRow.appendChild(createCardElement(player.cards[1], {
+                extraClass: isNewRoundDeal ? 'seat-card-deal-2' : ''
+            }));
             pod.appendChild(cardsRow);
         }
 

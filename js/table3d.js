@@ -45,7 +45,8 @@ class PokerTable3D {
 
         // Listas para interacción y animación
         this.interactiveChips = []; // Meshes de fichas clickeables en el rack central
-        this.animatedCards = [];    // Cartas con animación de reparto
+        this.animatedCards = [];    // Cartas comunitarias con animación de reparto y flip
+        this.animatedSeatCards = []; // Cartas de asientos con animación de reparto
         this.floatingSeats = [];    // { playerId, group, baseY, phaseOffset, spinChip, seatPos }
         this.activeEmotes3D = [];   // Emotes flotando en 3D
 
@@ -66,6 +67,7 @@ class PokerTable3D {
         this.lastState = null;
         this.myPlayerId = null;
         this.lastCommunityCount = 0;
+        this.lastRound3D = -1;
         this.lastW = 0;
         this.lastH = 0;
         this.clock = new THREE.Clock();
@@ -103,7 +105,7 @@ class PokerTable3D {
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         if (THREE.ACESFilmicToneMapping) {
             this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            this.renderer.toneMappingExposure = 1.18;
+            this.renderer.toneMappingExposure = 0.94; // Calibrado para eliminar sobreexposición y cartas quemadas
         }
 
         // Limpiar canvas previo si existiera
@@ -183,45 +185,47 @@ class PokerTable3D {
             this.sharedGeometries.medallionTorus = new THREE.TorusGeometry(0.68 + 0.03, 0.055, 16, 48);
         }
         if (!this.sharedMaterials.cardSide) {
-            this.sharedMaterials.cardSide = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+            this.sharedMaterials.cardSide = new THREE.MeshStandardMaterial({ color: 0xede8df, roughness: 0.65 });
         }
     }
 
     setupLights() {
-        const ambientLight = new THREE.AmbientLight(0xe2e8f0, 0.62);
+        // 1. Luz ambiente suave y cálida que rellena sombras sin sobreexponer las superficies claras
+        const ambientLight = new THREE.AmbientLight(0xfff1e6, 0.42);
         this.scene.add(ambientLight);
 
-        const hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x064e3b, 0.5);
+        // 2. Luz hemisférica: cielo dorado sutil y reflejo verde de paño de casino
+        const hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x064e3b, 0.35);
         hemiLight.position.set(0, 16, 0);
         this.scene.add(hemiLight);
 
-        // Foco principal cenital de lámpara de casino sobre la mesa
-        const mainSpot = new THREE.SpotLight(0xfffbeb, 1.7);
-        mainSpot.position.set(0, 15, 1.5);
-        mainSpot.angle = Math.PI / 2.4;
-        mainSpot.penumbra = 0.65;
-        mainSpot.decay = 1.2;
-        mainSpot.distance = 48;
+        // 3. Foco principal cenital cálido de lámpara de casino (balanceado para no quemar las cartas)
+        const mainSpot = new THREE.SpotLight(0xfff7ed, 1.15);
+        mainSpot.position.set(0, 14, 1.0);
+        mainSpot.angle = Math.PI / 2.6;
+        mainSpot.penumbra = 0.75;
+        mainSpot.decay = 1.25;
+        mainSpot.distance = 42;
         mainSpot.castShadow = true;
         mainSpot.shadow.mapSize.width = 2048;
         mainSpot.shadow.mapSize.height = 2048;
         mainSpot.shadow.camera.near = 3;
-        mainSpot.shadow.camera.far = 28;
-        mainSpot.shadow.bias = -0.0005;
+        mainSpot.shadow.camera.far = 26;
+        mainSpot.shadow.bias = -0.0004;
         this.scene.add(mainSpot);
 
-        // Luz cálida frontal desde la posición del jugador
-        const playerLight = new THREE.PointLight(0xfef08a, 0.7, 18);
-        playerLight.position.set(0, 5.0, 8.5);
+        // 4. Luz suave cálida desde el frente del jugador local
+        const playerLight = new THREE.PointLight(0xfef08a, 0.38, 16);
+        playerLight.position.set(0, 4.5, 7.8);
         this.scene.add(playerLight);
 
-        // Acentos laterales para resaltar medallas y texto 3D
-        const rimLightLeft = new THREE.PointLight(0x10b981, 0.55, 24);
-        rimLightLeft.position.set(-11, 5, 0);
+        // 5. Acentos laterales de casino elegantes y sutiles
+        const rimLightLeft = new THREE.PointLight(0x34d399, 0.32, 22);
+        rimLightLeft.position.set(-11, 4.5, 0);
         this.scene.add(rimLightLeft);
 
-        const rimLightRight = new THREE.PointLight(0xef4444, 0.5, 24);
-        rimLightRight.position.set(11, 5, 0);
+        const rimLightRight = new THREE.PointLight(0xf87171, 0.28, 22);
+        rimLightRight.position.set(11, 4.5, 0);
         this.scene.add(rimLightRight);
     }
 
@@ -565,12 +569,12 @@ class PokerTable3D {
         const ctx = canvas.getContext('2d');
 
         const bgGrad = ctx.createLinearGradient(0, 0, 512, 728);
-        bgGrad.addColorStop(0, '#ffffff');
-        bgGrad.addColorStop(1, '#f1f5f9');
+        bgGrad.addColorStop(0, '#faf7f2'); // Marfil satinado cálido de naipe clásico de casino
+        bgGrad.addColorStop(1, '#ece7dd');
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, 512, 728);
 
-        ctx.strokeStyle = '#cbd5e1';
+        ctx.strokeStyle = '#d6cebe';
         ctx.lineWidth = 10;
         this.roundRectCanvas(ctx, 8, 8, 496, 712, 24);
         ctx.stroke();
@@ -615,19 +619,19 @@ class PokerTable3D {
 
     createCardMesh(card, isHidden = false) {
         const geo = this.sharedGeometries.cardBox || new THREE.BoxGeometry(1.24, 0.028, 1.76);
-        const sideMat = this.sharedMaterials.cardSide || new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+        const sideMat = this.sharedMaterials.cardSide || new THREE.MeshStandardMaterial({ color: 0xede8df, roughness: 0.65 });
         const backMat = new THREE.MeshStandardMaterial({
             map: this.cardBackTexture,
-            roughness: 0.42,
-            metalness: 0.08
+            roughness: 0.55,
+            metalness: 0.05
         });
 
         let frontMat = backMat;
         if (card && !card.hidden && !isHidden) {
             frontMat = new THREE.MeshStandardMaterial({
                 map: this.getCardFrontTexture(card),
-                roughness: 0.35,
-                metalness: 0.05
+                roughness: 0.65, // Rugosidad balanceada anti-quemado
+                metalness: 0.02
             });
         }
 
@@ -1214,17 +1218,22 @@ class PokerTable3D {
             const targetX = startX + i * spacing;
 
             if (isNewDeal && i >= this.lastCommunityCount) {
-                cardMesh.position.set(targetX, 1.4, zPos - 1.5);
-                cardMesh.rotation.x = Math.PI * 0.65;
+                const startPos = new THREE.Vector3(0, 1.6, -3.2);
+                const targetPos = new THREE.Vector3(targetX, 0.025, zPos);
+                cardMesh.position.copy(startPos);
+                cardMesh.rotation.set(0.15, 0, Math.PI); // Empieza boca abajo (rotación flip sobre Z)
+
                 this.animatedCards.push({
                     mesh: cardMesh,
-                    targetPos: new THREE.Vector3(targetX, 0.025, zPos),
-                    targetRot: new THREE.Euler(0, 0, 0),
-                    progress: 0,
-                    delay: (i - this.lastCommunityCount) * 0.12
+                    startPos,
+                    targetPos,
+                    elapsed: 0,
+                    duration: 0.42,
+                    delay: (i - this.lastCommunityCount) * 0.13
                 });
             } else {
                 cardMesh.position.set(targetX, 0.025, zPos);
+                cardMesh.rotation.set(0, 0, 0);
             }
 
             this.communityGroup.add(cardMesh);
@@ -1347,6 +1356,12 @@ class PokerTable3D {
         this.clearGroup(this.seats3DGroup);
         this.floatingSeats = [];
 
+        const isNewRoundDeal = (state.phase === 'preflop' && state.round !== this.lastRound3D);
+        if (isNewRoundDeal) {
+            this.lastRound3D = state.round;
+            this.animatedSeatCards = [];
+        }
+
         const total = state.players.length;
         if (total === 0) return;
 
@@ -1443,8 +1458,26 @@ class PokerTable3D {
 
             // 3. Cartas Privadas del Jugador + Historial de Fichas 3D en el paño
             const pairGroup = new THREE.Group();
-            pairGroup.position.set(cardCenterX, 0.04, cardCenterZ);
             pairGroup.rotation.y = lookAngle;
+
+            if (isNewRoundDeal && player.cards && player.cards.length === 2) {
+                const targetPos = new THREE.Vector3(cardCenterX, 0.04, cardCenterZ);
+                const startPos = new THREE.Vector3(cardCenterX * 0.2, 0.45, cardCenterZ * 0.2);
+                pairGroup.position.copy(startPos);
+                pairGroup.scale.set(0.35, 0.35, 0.35);
+
+                this.animatedSeatCards.push({
+                    group: pairGroup,
+                    startPos,
+                    targetPos,
+                    elapsed: 0,
+                    duration: 0.38,
+                    delay: clockIndex * 0.07
+                });
+            } else {
+                pairGroup.position.set(cardCenterX, 0.04, cardCenterZ);
+                pairGroup.scale.set(1, 1, 1);
+            }
 
             if (player.cards && player.cards.length === 2) {
                 for (let c = 0; c < 2; c++) {
@@ -1734,23 +1767,56 @@ class PokerTable3D {
             }
         }
 
-        // 2. Animación de reparto de cartas comunitarias 3D
+        // 2. Animación de reparto y revelación secuencial (flip) 3D de cartas comunitarias
+        const dt = Math.min(this.clock.getDelta(), 0.08);
+
         for (let i = this.animatedCards.length - 1; i >= 0; i--) {
             const anim = this.animatedCards[i];
-            if (anim.delay > 0) {
-                anim.delay -= 0.016;
-                continue;
-            }
-            anim.progress += 0.08;
-            const t = Math.min(1, anim.progress);
-            const ease = 1 - Math.pow(1 - t, 3);
+            anim.elapsed += dt;
+            if (anim.elapsed < anim.delay) continue;
 
-            anim.mesh.position.lerp(anim.targetPos, ease);
-            anim.mesh.rotation.x = anim.mesh.rotation.x * (1 - ease);
-            if (t >= 1) {
+            const progress = Math.min(1, (anim.elapsed - anim.delay) / anim.duration);
+            const ease = 1 - Math.pow(1 - progress, 3); // Curva easeOutCubic
+
+            // Desplazamiento XZ suave
+            anim.mesh.position.x = anim.startPos.x + (anim.targetPos.x - anim.startPos.x) * ease;
+            anim.mesh.position.z = anim.startPos.z + (anim.targetPos.z - anim.startPos.z) * ease;
+            // Arco en Y para simular el vuelo por encima de la mesa
+            const arcY = Math.sin(progress * Math.PI) * 0.58;
+            anim.mesh.position.y = (anim.startPos.y + (anim.targetPos.y - anim.startPos.y) * ease) + arcY;
+
+            // Rotación flip sobre Z (de Math.PI boca abajo a 0 boca arriba)
+            anim.mesh.rotation.z = Math.PI * (1 - ease);
+            anim.mesh.rotation.x = Math.sin(progress * Math.PI) * 0.18;
+
+            if (progress >= 1) {
                 anim.mesh.position.copy(anim.targetPos);
                 anim.mesh.rotation.set(0, 0, 0);
                 this.animatedCards.splice(i, 1);
+            }
+        }
+
+        // 2b. Animación fluida de reparto inicial de cartas privadas hacia los asientos
+        for (let i = this.animatedSeatCards.length - 1; i >= 0; i--) {
+            const anim = this.animatedSeatCards[i];
+            anim.elapsed += dt;
+            if (anim.elapsed < anim.delay) continue;
+
+            const progress = Math.min(1, (anim.elapsed - anim.delay) / anim.duration);
+            const ease = 1 - Math.pow(1 - progress, 3);
+
+            anim.group.position.x = anim.startPos.x + (anim.targetPos.x - anim.startPos.x) * ease;
+            anim.group.position.z = anim.startPos.z + (anim.targetPos.z - anim.startPos.z) * ease;
+            const arcY = Math.sin(progress * Math.PI) * 0.35;
+            anim.group.position.y = (anim.startPos.y + (anim.targetPos.y - anim.startPos.y) * ease) + arcY;
+
+            const s = 0.35 + 0.65 * ease;
+            anim.group.scale.set(s, s, s);
+
+            if (progress >= 1) {
+                anim.group.position.copy(anim.targetPos);
+                anim.group.scale.set(1, 1, 1);
+                this.animatedSeatCards.splice(i, 1);
             }
         }
 

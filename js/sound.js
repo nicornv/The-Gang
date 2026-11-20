@@ -75,6 +75,40 @@ class SoundFX {
         }
     }
 
+    // Sonido al barajar naipes (riffle shuffle rápido y satisfactorio de casino)
+    playShuffle() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const totalSnaps = 6;
+        for (let i = 0; i < totalSnaps; i++) {
+            const snapTime = now + i * 0.05;
+            try {
+                const bufferSize = Math.floor(this.ctx.sampleRate * 0.035);
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let j = 0; j < bufferSize; j++) {
+                    data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (bufferSize * 0.35));
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1400 + (i % 2) * 350, snapTime);
+                filter.Q.setValueAtTime(2.2, snapTime);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.16, snapTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, snapTime + 0.035);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(snapTime);
+            } catch (e) {}
+        }
+    }
+
     // Sonido al tomar o soltar ficha de estrella (clink de ficha de póker)
     playChipClink() {
         if (!this.enabled) return;

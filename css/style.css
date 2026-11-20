@@ -707,22 +707,53 @@ header {
 }
 
 /* Animación de reparto 3D de cartas comunitarias */
+/* Animación de reparto y revelación secuencial estilo PokerStars en 2D */
 .card-anim-flip {
-    animation: card3DDeal 0.55s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+    animation: pokerCardFlipDeal 0.44s cubic-bezier(0.16, 0.9, 0.32, 1.18) both;
+    transform-origin: center center;
+    perspective: 800px;
+    will-change: transform, opacity;
 }
 
-@keyframes card3DDeal {
+@keyframes pokerCardFlipDeal {
     0% {
         opacity: 0;
-        transform: translateY(-24px) rotateY(90deg) scale(0.85);
+        transform: translateY(-48px) scale(0.68) rotateY(180deg) rotateZ(-8deg);
+        filter: drop-shadow(0 16px 14px rgba(0, 0, 0, 0.7));
     }
-    50% {
+    55% {
         opacity: 1;
-        transform: translateY(-4px) rotateY(-10deg) scale(1.05);
+        transform: translateY(-4px) scale(1.05) rotateY(16deg) rotateZ(2deg);
+        filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
     }
     100% {
         opacity: 1;
-        transform: translateY(0) rotateY(0deg) scale(1);
+        transform: translateY(0) scale(1) rotateY(0deg) rotateZ(0deg);
+        filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.4));
+    }
+}
+
+/* Reparto inicial de cartas privadas a los asientos en 2D */
+.seat-card-deal-1 {
+    animation: seatCardDealSlide 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: 0.04s;
+    will-change: transform, opacity;
+}
+
+.seat-card-deal-2 {
+    animation: seatCardDealSlide 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: 0.16s;
+    will-change: transform, opacity;
+}
+
+@keyframes seatCardDealSlide {
+    0% {
+        opacity: 0;
+        transform: scale(0.35) translateY(38px) rotate(-6deg);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) translateY(0) rotate(0deg);
     }
 }
 
