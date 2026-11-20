@@ -12,7 +12,7 @@ class PokerTable3D {
         this.mouse = new THREE.Vector2(-999, -999);
 
         this.isInitialized = false;
-        this.is3DEnabled = true;
+        this.is3DEnabled = false;
         this.animationFrameId = null;
         this.isPageVisible = true;
 

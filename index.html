@@ -25,6 +25,11 @@
         </div>
 
         <div class="header-controls">
+            <button id="cheatsheet-trigger-btn" class="cheatsheet-trigger-btn" title="Tabla de Manos de Póker (Pasa el cursor o haz clic para fijar)">
+                <span>🎴</span>
+                <span class="btn-text">MANOS</span>
+                <span id="pin-indicator" class="pin-indicator">📌</span>
+            </button>
             <div id="header-room-info" class="room-badge hidden">
                 <span>SALA:</span>
                 <strong id="room-code-display">----</strong>
@@ -148,8 +153,8 @@
             </div>
         </section>
 
-        <!-- Arena de Juego: Vista 3D WebGL (Three.js) + Asientos Proyectados -->
-        <div class="table-arena-wrapper mode-3d" id="table-arena-wrapper">
+        <!-- Arena de Juego: Vista 2D Clásica por defecto (Soporte Híbrido 2D y 3D WebGL) -->
+        <div class="table-arena-wrapper mode-2d" id="table-arena-wrapper">
             <!-- Contenedor de Escena 3D WebGL -->
             <div id="table-3d-canvas-wrap" class="table-3d-canvas-wrap"></div>
 
@@ -204,12 +209,12 @@
 
                 <div class="bottom-controls-divider"></div>
 
-                <!-- Menú de Selección de Cámara 3D -->
-                <div class="camera-3d-toolbar" id="camera-3d-toolbar">
-                    <button class="cam-3d-btn active" data-cam="seat" title="Vista desde tu asiento">🪑 Mi Asiento</button>
+                <!-- Menú de Selección de Cámara / Alternar Vista 3D (Oculto en 2D salvo el botón de alternar) -->
+                <div class="camera-3d-toolbar mode-2d" id="camera-3d-toolbar">
+                    <button class="cam-3d-btn" data-cam="seat" title="Vista desde tu asiento">🪑 Mi Asiento</button>
                     <button class="cam-3d-btn" data-cam="top" title="Vista cenital superior">🦅 Cenital</button>
                     <button class="cam-3d-btn" data-cam="angle" title="Vista panorámica diagonal">🎬 Diagonal</button>
-                    <button class="cam-3d-btn cam-toggle-mode" id="btn-toggle-3d-mode" title="Alternar entre Vista 3D y 2D Clásica">🃏 Vista 2D</button>
+                    <button class="cam-3d-btn cam-toggle-mode" id="btn-toggle-3d-mode" title="Alternar entre Vista 3D y 2D Clásica">🎲 Vista 3D</button>
                 </div>
             </div>
 
@@ -223,12 +228,6 @@
 
     <!-- Widget Flotante de Combinaciones de Póker (Hover & Pin) -->
     <div id="poker-cheatsheet-widget" class="poker-cheatsheet-widget">
-        <button id="cheatsheet-trigger-btn" class="cheatsheet-trigger-btn" title="Tabla de Manos de Póker (Pasa el cursor o haz clic para fijar)">
-            <span>🎴</span>
-            <span class="btn-text">MANOS</span>
-            <span id="pin-indicator" class="pin-indicator">📌</span>
-        </button>
-
         <!-- Tarjeta Flotante estilo Carta Física del Juego -->
         <div id="cheatsheet-card-popup" class="cheatsheet-card-popup">
             <div class="cheatsheet-header">

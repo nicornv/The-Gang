@@ -41,6 +41,7 @@ body {
     display: flex;
     flex-direction: column;
     overflow-x: hidden;
+    zoom: 0.8;
 }
 
 .game-logo-img {
@@ -352,7 +353,7 @@ header {
     background: var(--bg-card);
     border: 1px solid var(--border-glass);
     border-radius: var(--radius-md);
-    padding: 8px 145px 8px 20px;
+    padding: 8px 24px;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
 }
 
@@ -1055,6 +1056,7 @@ header {
     display: flex;
     gap: 8px;
     align-items: center;
+    margin-right: 18px; /* Resguardo para evitar solapamiento con Netlify badge */
 }
 
 /* ========================================================
@@ -1062,9 +1064,10 @@ header {
    ======================================================== */
 .poker-cheatsheet-widget {
     position: fixed;
-    top: 73px;
-    right: 26px;
+    top: 56px;
+    right: 20px;
     z-index: 150;
+    pointer-events: none;
 }
 
 .cheatsheet-trigger-btn {
@@ -1116,6 +1119,7 @@ header {
 }
 
 .poker-cheatsheet-widget:hover .cheatsheet-card-popup,
+.poker-cheatsheet-widget.is-hovered .cheatsheet-card-popup,
 .poker-cheatsheet-widget.is-pinned .cheatsheet-card-popup {
     display: flex;
 }
@@ -1200,8 +1204,8 @@ header {
    ======================================================== */
 .chat-dock-container {
     position: fixed;
-    bottom: 68px;
-    right: 16px;
+    bottom: 82px;
+    right: 20px;
     z-index: 140;
 }
 
@@ -2041,4 +2045,26 @@ header {
 
 .camera-3d-toolbar.mode-2d .cam-3d-btn[data-cam] {
     display: none;
+}
+
+/* ========================================================
+   CONTENCIÓN DEL BADGE DE NETLIFY ("POWERED BY NETLIFY")
+   ======================================================== */
+/* En entornos Netlify free tier, el badge se inyecta en un iframe o contenedor fijo abajo a la derecha.
+   Nos aseguramos de que no bloquee clics ni invada la interfaz principal. */
+iframe[id^="netlify-"],
+iframe[src*="netlify.com"],
+div[id*="netlify"],
+.netlify-badge,
+a[href*="netlify.com"] {
+    max-height: 40px !important;
+    pointer-events: auto !important;
+    opacity: 0.75 !important;
+    transition: opacity 0.2s ease !important;
+    z-index: 100 !important; /* Debajo de modales (300) y de la barra de controles (140) */
+}
+
+iframe[id^="netlify-"]:hover,
+iframe[src*="netlify.com"]:hover {
+    opacity: 1 !important;
 }

@@ -315,8 +315,8 @@ function renderGame(state) {
     renderPokerStarsSeats(state);
     renderActionControls(state);
 
-    // Actualizar escena 3D WebGL (Three.js)
-    if (typeof pokerTable3D !== 'undefined' && pokerTable3D) {
+    // Actualizar escena 3D WebGL (Three.js) solo si está habilitada la vista 3D
+    if (typeof pokerTable3D !== 'undefined' && pokerTable3D && pokerTable3D.is3DEnabled) {
         pokerTable3D.updateState(state, myPlayerId);
     }
 
@@ -1166,6 +1166,14 @@ function initCheatSheet() {
     const widget = document.getElementById('poker-cheatsheet-widget');
     const triggerBtn = document.getElementById('cheatsheet-trigger-btn');
     const pinBtn = document.getElementById('btn-pin-cheatsheet');
+
+    triggerBtn.addEventListener('mouseenter', () => {
+        widget.classList.add('is-hovered');
+    });
+
+    triggerBtn.addEventListener('mouseleave', () => {
+        widget.classList.remove('is-hovered');
+    });
 
     triggerBtn.addEventListener('click', () => {
         widget.classList.toggle('is-pinned');
