@@ -145,6 +145,43 @@ class BotPlayer {
         const offeredDist = Math.abs(offeredChip - idealStar);
         return offeredDist < currentDist;
     }
+
+    // Toma de decisiones para Bots en modo Texas Hold'em clásico
+    static decideHoldemAction(bot, state) {
+        if (!bot || !state) return { action: 'check' };
+        const currentBet = state.currentBet || 0;
+        const myBet = bot.currentBet || 0;
+        const toCall = Math.max(0, currentBet - myBet);
+        const canCheck = (toCall === 0);
+
+        let strength = 0.35;
+        if (state.phase === 'preflop' && bot.cards && bot.cards.length === 2) {
+            const chen = this.estimatePreflopStrength(bot.cards[0], bot.cards[1]);
+            strength = Math.min(1.0, chen / 12);
+        } else if (bot.bestHand) {
+            strength = this.estimateHandPercentile(bot.bestHand, state.phase);
+        }
+
+        // Si tiene mano fuerte y fichas de sobra: subir (Raise)
+        const bb = state.bigBlind || 20;
+        if (strength >= 0.70 && bot.chips > toCall + bb) {
+            const minRaise = currentBet + bb;
+            return { action: 'raise', amount: minRaise };
+        }
+
+        // Si pasar es gratis, siempre pasa
+        if (canCheck) {
+            return { action: 'check' };
+        }
+
+        // Si cuesta pagar: iguala si la mano tiene valor o el precio es bajo
+        if (strength >= 0.35 || toCall <= bb * 1.5) {
+            return { action: 'call' };
+        }
+
+        // En caso de mano floja con apuesta alta: se retira
+        return { action: 'fold' };
+    }
 }
 
 if (typeof module !== 'undefined' && module.exports) {

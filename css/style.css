@@ -2151,3 +2151,597 @@ iframe[id^="netlify-"]:hover,
 iframe[src*="netlify.com"]:hover {
     opacity: 1 !important;
 }
+
+/* ========================================================
+   FASE 4: LOBBY ESTILO GARTIC PHONE
+   ======================================================== */
+.room-lobby-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: radial-gradient(circle at center, #111827 0%, #030712 100%);
+    overflow-y: auto;
+}
+
+.gartic-lobby-card {
+    width: 100%;
+    max-width: 960px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 30px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    backdrop-filter: blur(12px);
+}
+
+.gartic-lobby-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border-glass);
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.room-title-block h2 {
+    margin: 0 0 4px 0;
+    font-size: 1.35rem;
+    color: var(--text-main);
+    letter-spacing: 0.5px;
+}
+
+.room-code-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+}
+
+.room-code-tag strong {
+    color: var(--gold);
+    letter-spacing: 1.5px;
+    font-family: monospace;
+    font-size: 1.05rem;
+}
+
+.btn-copy-mini {
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    color: var(--gold);
+    border-radius: var(--radius-sm);
+    padding: 2px 8px;
+    font-size: 0.76rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-copy-mini:hover {
+    background: rgba(245, 158, 11, 0.3);
+}
+
+.gartic-lobby-body {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 20px;
+    padding: 24px;
+}
+
+@media (max-width: 768px) {
+    .gartic-lobby-body {
+        grid-template-columns: 1fr;
+    }
+}
+
+.section-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.section-title-row h3,
+.gartic-settings-section h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-main);
+    letter-spacing: 0.5px;
+    font-weight: 700;
+}
+
+.min-players-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.gartic-players-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 12px;
+}
+
+.gartic-player-card {
+    position: relative;
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-md);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s ease;
+}
+
+.gartic-player-card.is-host {
+    border-color: rgba(245, 158, 11, 0.6);
+    background: rgba(245, 158, 11, 0.08);
+}
+
+.gartic-player-card.is-me {
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
+    border-color: rgba(16, 185, 129, 0.6);
+}
+
+.host-crown-badge {
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    font-size: 0.95rem;
+}
+
+.btn-kick-player {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #f87171;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    line-height: 1;
+    transition: all 0.2s;
+}
+
+.btn-kick-player:hover {
+    background: #ef4444;
+    color: #ffffff;
+}
+
+.gartic-avatar-wrap {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.8rem;
+    overflow: hidden;
+    border: 2px solid rgba(255, 255, 255, 0.12);
+}
+
+.gartic-player-name {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-main);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.gartic-player-tag {
+    font-size: 0.68rem;
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.gartic-player-tag.tag-host {
+    background: rgba(245, 158, 11, 0.2);
+    color: var(--gold);
+}
+
+.gartic-player-tag.tag-bot {
+    background: rgba(99, 102, 241, 0.2);
+    color: #a5b4fc;
+}
+
+.gartic-slot-action {
+    background: rgba(255, 255, 255, 0.03);
+    border: 2px dashed rgba(255, 255, 255, 0.15);
+    border-radius: var(--radius-md);
+    padding: 16px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: all 0.2s;
+    min-height: 110px;
+}
+
+.gartic-slot-action:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: rgba(245, 158, 11, 0.05);
+}
+
+.gartic-slot-empty {
+    border: 1px dashed rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.2);
+    font-size: 0.8rem;
+    min-height: 110px;
+}
+
+/* Selector de Modo y Reglas */
+.gartic-settings-section {
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-md);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.setting-label {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.mode-options-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.mode-option-card {
+    display: block;
+    position: relative;
+    cursor: pointer;
+    background: rgba(30, 41, 59, 0.5);
+    border: 2px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    transition: all 0.2s ease;
+}
+
+.mode-option-card input {
+    display: none;
+}
+
+.mode-option-card:hover {
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+.mode-option-card.selected {
+    border-color: var(--gold);
+    background: rgba(245, 158, 11, 0.12);
+}
+
+.mode-option-card#opt-mode-holdem.selected {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+}
+
+.mode-badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 4px;
+    margin-bottom: 4px;
+    letter-spacing: 0.5px;
+}
+
+.badge-noir {
+    background: rgba(239, 68, 68, 0.25);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.badge-blue {
+    background: rgba(56, 189, 248, 0.25);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.mode-name {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 3px;
+}
+
+.mode-desc {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+/* Toggle de Ventajas / Desventajas */
+.toggle-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    transition: all 0.2s;
+}
+
+.toggle-card input[type="checkbox"] {
+    margin-top: 3px;
+    cursor: pointer;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--gold);
+}
+
+.toggle-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.toggle-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--gold);
+}
+
+.toggle-desc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.host-only-notice {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    text-align: center;
+}
+
+.gartic-lobby-footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border-glass);
+    background: rgba(0, 0, 0, 0.4);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.lobby-status-msg {
+    font-size: 0.88rem;
+    color: var(--text-muted);
+}
+
+/* ========================================================
+   MODO TEXAS HOLD'EM CLÁSICO (FONDO AZUL ROYAL CASINO)
+   ======================================================== */
+.theme-texas-holdem {
+    background: radial-gradient(circle at center, #0a192f 0%, #030a16 100%) !important;
+}
+
+.theme-texas-holdem .poker-table-felt {
+    background: radial-gradient(ellipse at center, #10376b 0%, #0a2247 65%, #051226 100%) !important;
+    border-color: #0b2244 !important;
+    box-shadow: 0 0 50px rgba(16, 55, 107, 0.4), inset 0 0 35px rgba(0, 0, 0, 0.7) !important;
+}
+
+.theme-texas-holdem .felt-engraving {
+    color: rgba(56, 189, 248, 0.15) !important;
+}
+
+.holdem-tracker {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(10, 25, 47, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: var(--radius-md);
+    padding: 8px 24px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 15px rgba(14, 165, 233, 0.2);
+    margin-bottom: 10px;
+}
+
+.pot-display {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #facc15;
+    text-shadow: 0 0 8px rgba(250, 204, 21, 0.4);
+}
+
+.blinds-display {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #fbbf24;
+}
+
+.phase-badge.phase-holdem {
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    box-shadow: 0 0 12px rgba(2, 132, 199, 0.5);
+    color: #ffffff;
+}
+
+.holdem-action-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.raise-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(0, 0, 0, 0.4);
+    padding: 2px 4px;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.input-raise-amt {
+    width: 65px;
+    padding: 5px;
+    background: #000000;
+    border: 1px solid var(--border-glass);
+    border-radius: 4px;
+    color: #facc15;
+    font-weight: 700;
+    text-align: center;
+}
+
+.btn-gold {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #111;
+    font-weight: 700;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-gold:hover {
+    background: linear-gradient(135deg, #fbbf24, #f59e0b);
+}
+
+/* ========================================================
+   MODAL DE VENTAJAS Y DESVENTAJAS (10 + 10)
+   ======================================================== */
+.perk-reveal-card {
+    transition: transform 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+    animation: perkPopIn 0.45s both;
+}
+
+@keyframes perkPopIn {
+    0% {
+        opacity: 0;
+        transform: scale(0.7) rotateY(40deg);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) rotateY(0deg);
+    }
+}
+
+.perk-badge-header {
+    display: inline-block;
+    padding: 3px 14px;
+    border-radius: 20px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.perk-badge-header.is-ventaja {
+    background: rgba(245, 158, 11, 0.2);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.35);
+}
+
+.perk-badge-header.is-desventaja {
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid #ef4444;
+    color: #f87171;
+    box-shadow: 0 0 15px rgba(239, 68, 68, 0.35);
+}
+
+/* ========================================================
+   TEXAS HOLD'EM: DEALER BUTTON, CHIPS & TURN STYLING
+   ======================================================== */
+.dealer-button-badge {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 24px;
+    height: 24px;
+    background: #ffffff;
+    color: #0b0f19;
+    border-radius: 50%;
+    font-weight: 900;
+    font-size: 0.78rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), 0 0 8px rgba(255, 255, 255, 0.5);
+    border: 2px solid #1e293b;
+    z-index: 10;
+}
+
+.seat-chips-count {
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #fcd34d;
+    background: rgba(15, 23, 42, 0.8);
+    padding: 2px 6px;
+    border-radius: 8px;
+    border: 1px solid rgba(252, 211, 77, 0.3);
+    margin-top: 2px;
+    display: inline-block;
+}
+
+.seat-bet-badge {
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: #38bdf8;
+    background: rgba(14, 165, 233, 0.15);
+    padding: 2px 8px;
+    border-radius: 12px;
+    border: 1px solid #38bdf8;
+    margin-top: 3px;
+    display: inline-block;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.3);
+}
+
+.poker-seat-pod.is-active-turn .seat-main-card {
+    border-color: #f59e0b !important;
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.6) !important;
+    animation: turnPulse 1.2s infinite alternate ease-in-out;
+}
+
+@keyframes turnPulse {
+    0% {
+        box-shadow: 0 0 8px rgba(245, 158, 11, 0.3);
+    }
+    100% {
+        box-shadow: 0 0 22px rgba(245, 158, 11, 0.85);
+    }
+}
+
+.poker-seat-pod.is-folded {
+    opacity: 0.45;
+    filter: grayscale(80%);
+}

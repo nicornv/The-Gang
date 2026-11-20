@@ -125,11 +125,93 @@
         </div>
     </main>
 
+    <!-- Sala de Espera / Lobby Estilo Gartic Phone -->
+    <main id="room-lobby-screen" class="room-lobby-screen hidden">
+        <div class="gartic-lobby-card">
+            <div class="gartic-lobby-header">
+                <div class="room-title-block">
+                    <h2>SALA DE ESPERA</h2>
+                    <div class="room-code-tag">
+                        <span>CÓDIGO: <strong id="lobby-room-code">LOCAL</strong></span>
+                        <button id="btn-copy-lobby-code" class="btn-copy-mini" title="Copiar código o enlace">📋 Copiar</button>
+                    </div>
+                </div>
+                <button id="btn-leave-lobby" class="btn btn-secondary btn-sm">🚪 Salir de la Sala</button>
+            </div>
+
+            <div class="gartic-lobby-body">
+                <!-- Columna Izquierda: Grilla de Slots de Jugadores -->
+                <div class="gartic-players-section">
+                    <div class="section-title-row">
+                        <h3>👥 AGENTES EN LA SALA (<span id="gartic-player-count">1</span>/6)</h3>
+                        <span id="gartic-min-alert" class="min-players-hint">Mínimo 3 requeridos</span>
+                    </div>
+
+                    <div id="gartic-players-grid" class="gartic-players-grid">
+                        <!-- Slots dinámicos de jugadores, añadir bot y slots vacíos -->
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: Configuración del Modo de Juego -->
+                <div class="gartic-settings-section">
+                    <h3>⚙️ MODO Y REGLAS</h3>
+
+                    <div class="settings-group">
+                        <label class="setting-label">Modo de Juego:</label>
+                        <div class="mode-options-grid">
+                            <label class="mode-option-card selected" id="opt-mode-gang">
+                                <input type="radio" name="game-mode-choice" value="the_gang" checked>
+                                <div class="mode-option-content">
+                                    <div class="mode-badge badge-noir">🃏 THE GANG</div>
+                                    <div class="mode-name">Operación Bóveda</div>
+                                    <div class="mode-desc">Cooperativo contra el banco. 3 Bóvedas vs 3 Alarmas deliberando fuerza en silencio.</div>
+                                </div>
+                            </label>
+
+                            <label class="mode-option-card" id="opt-mode-holdem">
+                                <input type="radio" name="game-mode-choice" value="texas_holdem">
+                                <div class="mode-option-content">
+                                    <div class="mode-badge badge-blue">♠️ TEXAS HOLD'EM</div>
+                                    <div class="mode-name">Póker Clásico</div>
+                                    <div class="mode-desc">Competitivo clásico. Fichas de casino, ciegas, rondas de apuestas y showdown.</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="settings-group" id="group-perks-toggle">
+                        <label class="setting-label">Dificultad Dinámica:</label>
+                        <label class="toggle-card">
+                            <input type="checkbox" id="chk-perks-enabled">
+                            <div class="toggle-text">
+                                <span class="toggle-title">⭐ Ventajas y Desventajas (10 + 10)</span>
+                                <span class="toggle-desc">Revela cartas de Ventaja al perder una ronda y cartas de Desventaja al ganar.</span>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div id="host-only-notice" class="host-only-notice hidden">
+                        🔒 Solo el anfitrión de la sala puede modificar las reglas.
+                    </div>
+                </div>
+            </div>
+
+            <div class="gartic-lobby-footer">
+                <div id="lobby-status-msg" class="lobby-status-msg">
+                    Esperando agentes...
+                </div>
+                <button id="btn-start-gartic-game" class="btn btn-primary btn-lg">
+                    <span>🚀</span> Iniciar Partida
+                </button>
+            </div>
+        </div>
+    </main>
+
     <!-- Pantalla Principal de Partida -->
     <main id="game-screen" class="game-container hidden">
 
-        <!-- Marcador Superior: Bóvedas reales y Alarmas reales -->
-        <section class="heist-tracker">
+        <!-- Marcador The Gang: Bóvedas reales y Alarmas reales -->
+        <section class="heist-tracker" id="gang-tracker">
             <div class="tracker-group">
                 <div class="tracker-title vault-title">
                     <span>🏦</span> BÓVEDAS
@@ -155,6 +237,28 @@
                     <div class="alarm-slot">🛡️</div>
                     <div class="alarm-slot">🛡️</div>
                 </div>
+            </div>
+        </section>
+
+        <!-- Marcador Texas Hold'em (Fondo Azul) -->
+        <section class="holdem-tracker hidden" id="holdem-tracker">
+            <div class="tracker-group">
+                <div class="tracker-title" style="color:#38bdf8;">
+                    <span>🪙</span> BOTE CENTRAL
+                </div>
+                <div class="pot-display" id="holdem-pot-display">0 Fichas</div>
+            </div>
+
+            <div class="phase-indicator">
+                <div id="holdem-phase-badge" class="phase-badge phase-holdem">PREFLOP</div>
+                <div id="holdem-turn-indicator" class="phase-subtext" style="color:#7dd3fc;">Turno: ...</div>
+            </div>
+
+            <div class="tracker-group">
+                <div class="tracker-title" style="color:#fbbf24;">
+                    <span>🎲</span> CIEGAS
+                </div>
+                <div class="blinds-display" id="holdem-blinds-display">SB 10 / BB 20</div>
             </div>
         </section>
 
@@ -478,10 +582,24 @@
         </div>
     </div>
 
+    <!-- Modal Central de Revelación de Ventaja / Desventaja -->
+    <div id="modal-perk-reveal" class="modal-overlay">
+        <div class="modal-box perk-reveal-card" id="perk-reveal-box" style="max-width:420px;text-align:center;">
+            <div class="perk-badge-header" id="perk-badge-header">⭐ VENTAJA</div>
+            <div class="perk-icon-large" id="perk-icon-large" style="font-size:3.5rem;margin:12px 0 8px;">🕵️</div>
+            <h2 id="perk-title" class="perk-title" style="margin:0 0 10px;font-size:1.35rem;color:var(--text-main);">Soplo del Informante</h2>
+            <p id="perk-description" class="perk-desc" style="font-size:0.92rem;color:var(--text-muted);line-height:1.5;margin:0 0 18px;">Descripción del efecto...</p>
+            <button id="btn-close-perk-modal" class="btn btn-primary" style="width:100%;">
+                ¡Entendido! Continuar Golpe
+            </button>
+        </div>
+    </div>
+
     <!-- Scripts del Juego -->
     <script src="js/three.min.js"></script>
     <script src="js/OrbitControls.js"></script>
     <script src="js/poker.js"></script>
+    <script src="js/perks.js"></script>
     <script src="js/sound.js"></script>
     <script src="js/bot.js"></script>
     <script src="js/game.js"></script>

@@ -136,10 +136,6 @@ function initLobby() {
         for (let i = 0; i < numBots; i++) {
             network.addBot();
         }
-
-        setTimeout(() => {
-            network.startNewGame();
-        }, 150);
     });
 
     // Botón Crear Sala Online
@@ -162,6 +158,77 @@ function initLobby() {
         setupNetwork();
         network.joinOnlineRoom(code, myName, myAvatar);
     });
+
+    // Eventos de selección de modo en la sala de espera (Gartic Phone)
+    const optGang = document.getElementById('opt-mode-gang');
+    const optHoldem = document.getElementById('opt-mode-holdem');
+    if (optGang) {
+        optGang.addEventListener('click', () => {
+            if (network && network.isHost) {
+                soundManager.playClick();
+                network.updateRoomSettings({ gameMode: 'the_gang' });
+            }
+        });
+    }
+    if (optHoldem) {
+        optHoldem.addEventListener('click', () => {
+            if (network && network.isHost) {
+                soundManager.playClick();
+                network.updateRoomSettings({ gameMode: 'texas_holdem' });
+            }
+        });
+    }
+
+    const chkPerks = document.getElementById('chk-perks-enabled');
+    if (chkPerks) {
+        chkPerks.addEventListener('change', () => {
+            if (network && network.isHost) {
+                soundManager.playClick();
+                network.updateRoomSettings({ perksEnabled: chkPerks.checked });
+            }
+        });
+    }
+
+    // Botón Iniciar Partida en la sala de espera
+    const btnStartGartic = document.getElementById('btn-start-gartic-game');
+    if (btnStartGartic) {
+        btnStartGartic.addEventListener('click', () => {
+            soundManager.playVaultSuccess();
+            if (network && network.isHost) {
+                network.startNewGame();
+            }
+        });
+    }
+
+    // Botón Salir de la Sala de Espera
+    const btnLeaveLobby = document.getElementById('btn-leave-lobby');
+    if (btnLeaveLobby) {
+        btnLeaveLobby.addEventListener('click', () => {
+            soundManager.playClick();
+            returnToLobbyScreen();
+        });
+    }
+
+    // Botón Copiar Código en la Sala de Espera
+    const btnCopyLobby = document.getElementById('btn-copy-lobby-code');
+    if (btnCopyLobby) {
+        btnCopyLobby.addEventListener('click', () => {
+            if (!network) return;
+            const textToCopy = (network.roomCode === 'LOCAL') ? 'LOCAL' : window.location.href.split('?')[0] + '?room=' + network.roomCode;
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                showToast('📋 ¡Enlace copiado al portapapeles!');
+            });
+        });
+    }
+
+    // Botón Cerrar Modal de Ventaja / Desventaja
+    const btnClosePerk = document.getElementById('btn-close-perk-modal');
+    if (btnClosePerk) {
+        btnClosePerk.addEventListener('click', () => {
+            soundManager.playClick();
+            document.getElementById('modal-perk-reveal').classList.remove('active');
+        });
+    }
 }
 
 // ==========================================
@@ -171,9 +238,16 @@ function setupNetwork() {
     network = new GameNetwork({
         onConnected: ({ roomCode, isHost }) => {
             document.getElementById('lobby-screen').classList.add('hidden');
-            document.getElementById('game-screen').classList.remove('hidden');
             document.getElementById('header-room-info').classList.remove('hidden');
             document.getElementById('room-code-display').textContent = roomCode;
+
+            if (currentGameState && currentGameState.phase !== 'lobby') {
+                document.getElementById('room-lobby-screen').classList.add('hidden');
+                document.getElementById('game-screen').classList.remove('hidden');
+            } else {
+                document.getElementById('room-lobby-screen').classList.remove('hidden');
+                document.getElementById('game-screen').classList.add('hidden');
+            }
 
             const btnLeave = document.getElementById('btn-leave-game');
             if (btnLeave) {
@@ -208,7 +282,18 @@ function setupNetwork() {
         onStateUpdate: (state, localPid) => {
             currentGameState = state;
             if (localPid) myPlayerId = localPid;
-            renderGame(state);
+
+            if (state.phase === 'lobby') {
+                document.getElementById('lobby-screen').classList.add('hidden');
+                document.getElementById('game-screen').classList.add('hidden');
+                document.getElementById('room-lobby-screen').classList.remove('hidden');
+                renderRoomLobby(state);
+            } else {
+                document.getElementById('lobby-screen').classList.add('hidden');
+                document.getElementById('room-lobby-screen').classList.add('hidden');
+                document.getElementById('game-screen').classList.remove('hidden');
+                renderGame(state);
+            }
         },
         onPlayerLeft: (playerId, playerName, remainingCount) => {
             if (playerId === myPlayerId) {
@@ -296,6 +381,153 @@ function setupNetwork() {
 }
 
 // ==========================================
+// 2b. SALA DE ESPERA / LOBBY ESTILO GARTIC PHONE
+// ==========================================
+let lastShownPerkId = null;
+
+function renderRoomLobby(state) {
+    if (!state) return;
+
+    const isHost = network ? network.isHost : false;
+    const roomCodeEl = document.getElementById('lobby-room-code');
+    if (roomCodeEl) roomCodeEl.textContent = network ? network.roomCode : 'LOCAL';
+
+    const countEl = document.getElementById('gartic-player-count');
+    if (countEl) countEl.textContent = state.players.length;
+
+    const minAlert = document.getElementById('gartic-min-alert');
+    const isHoldem = (state.gameMode === 'texas_holdem');
+    const minPlayers = isHoldem ? 2 : 3;
+    if (minAlert) {
+        minAlert.textContent = isHoldem ? 'Mínimo 2 requeridos' : 'Mínimo 3 requeridos';
+    }
+
+    // 1. Grilla de Slots de Jugadores
+    const grid = document.getElementById('gartic-players-grid');
+    if (grid) {
+        grid.innerHTML = '';
+        state.players.forEach((p, idx) => {
+            const card = document.createElement('div');
+            const isMe = (p.id === myPlayerId);
+            const isPlayerHost = (idx === 0);
+            card.className = `gartic-player-card ${isPlayerHost ? 'is-host' : ''} ${isMe ? 'is-me' : ''}`;
+
+            if (isPlayerHost) {
+                const crown = document.createElement('div');
+                crown.className = 'host-crown-badge';
+                crown.textContent = '👑';
+                crown.title = 'Anfitrión de la sala';
+                card.appendChild(crown);
+            }
+
+            if (isHost && !isMe) {
+                const btnKick = document.createElement('button');
+                btnKick.className = 'btn-kick-player';
+                btnKick.innerHTML = '✕';
+                btnKick.title = p.isBot ? 'Eliminar bot' : 'Expulsar jugador';
+                btnKick.onclick = (e) => {
+                    e.stopPropagation();
+                    soundManager.playClick();
+                    network.kickPlayer(p.id);
+                };
+                card.appendChild(btnKick);
+            }
+
+            const avatarWrap = document.createElement('div');
+            avatarWrap.className = 'gartic-avatar-wrap';
+            avatarWrap.appendChild(createAvatarElement(p.avatar));
+            card.appendChild(avatarWrap);
+
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'gartic-player-name';
+            nameDiv.textContent = `${p.name} ${isMe ? '(Tú)' : ''}`;
+            card.appendChild(nameDiv);
+
+            const tag = document.createElement('div');
+            tag.className = `gartic-player-tag ${isPlayerHost ? 'tag-host' : p.isBot ? 'tag-bot' : ''}`;
+            tag.textContent = isPlayerHost ? 'ANFITRIÓN' : p.isBot ? 'BOT' : 'AGENTE';
+            card.appendChild(tag);
+
+            grid.appendChild(card);
+        });
+
+        // Slot de acción para añadir bot (visible solo para el anfitrión si hay lugar)
+        if (isHost && state.players.length < 6) {
+            const addBotSlot = document.createElement('div');
+            addBotSlot.className = 'gartic-slot-action';
+            addBotSlot.innerHTML = `<span style="font-size:1.6rem;">🤖</span><span style="font-weight:700;font-size:0.85rem;">+ Añadir Bot</span>`;
+            addBotSlot.onclick = () => {
+                soundManager.playClick();
+                network.addBot();
+            };
+            grid.appendChild(addBotSlot);
+        }
+
+        // Slots vacíos hasta completar el cupo de 6
+        const totalRendered = state.players.length + (isHost && state.players.length < 6 ? 1 : 0);
+        for (let i = totalRendered; i < 6; i++) {
+            const emptySlot = document.createElement('div');
+            emptySlot.className = 'gartic-slot-empty';
+            emptySlot.innerHTML = `<span>Esperando...</span>`;
+            grid.appendChild(emptySlot);
+        }
+    }
+
+    // 2. Opciones de Modo de Juego y Reglas
+    const optGang = document.getElementById('opt-mode-gang');
+    const optHoldem = document.getElementById('opt-mode-holdem');
+    const radioGang = optGang ? optGang.querySelector('input') : null;
+    const radioHoldem = optHoldem ? optHoldem.querySelector('input') : null;
+
+    if (optGang && optHoldem) {
+        if (isHoldem) {
+            optHoldem.classList.add('selected');
+            optGang.classList.remove('selected');
+            if (radioHoldem) radioHoldem.checked = true;
+        } else {
+            optGang.classList.add('selected');
+            optHoldem.classList.remove('selected');
+            if (radioGang) radioGang.checked = true;
+        }
+        if (radioGang) radioGang.disabled = !isHost;
+        if (radioHoldem) radioHoldem.disabled = !isHost;
+    }
+
+    const perksGroup = document.getElementById('group-perks-toggle');
+    const chkPerks = document.getElementById('chk-perks-enabled');
+    if (perksGroup) {
+        perksGroup.style.display = isHoldem ? 'none' : 'block';
+    }
+    if (chkPerks) {
+        chkPerks.checked = !!state.perksEnabled;
+        chkPerks.disabled = !isHost;
+    }
+
+    const hostNotice = document.getElementById('host-only-notice');
+    if (hostNotice) {
+        hostNotice.classList.toggle('hidden', isHost);
+    }
+
+    // 3. Botón de Iniciar Partida
+    const btnStart = document.getElementById('btn-start-gartic-game');
+    const statusMsg = document.getElementById('lobby-status-msg');
+    const canStart = state.players.length >= minPlayers;
+
+    if (btnStart) {
+        if (!isHost) {
+            btnStart.style.display = 'none';
+            if (statusMsg) statusMsg.textContent = '⏳ Esperando a que el anfitrión inicie la partida...';
+        } else {
+            btnStart.style.display = 'block';
+            btnStart.disabled = !canStart;
+            if (statusMsg) {
+                statusMsg.textContent = canStart ? '✅ Sala lista para comenzar' : `Faltan ${minPlayers - state.players.length} jugadores para poder iniciar.`;
+            }
+        }
+    }
+}
+
+// ==========================================
 // 3. RENDERIZADO PRINCIPAL DEL JUEGO
 // ==========================================
 function renderGame(state) {
@@ -308,10 +540,78 @@ function renderGame(state) {
         if (recuentoModal) recuentoModal.classList.remove('active');
     }
 
-    renderVaultsAndAlarms(state);
-    renderPhaseIndicator(state);
+    // Actualización de Tema de Interfaz (Azul para Texas Hold'em / Rojo para The Gang)
+    const tableArena = document.getElementById('table-arena-wrapper');
+    const isHoldem = (state.gameMode === 'texas_holdem');
+    if (tableArena) {
+        tableArena.classList.toggle('theme-texas-holdem', isHoldem);
+    }
+    document.body.classList.toggle('theme-texas-holdem', isHoldem);
+
+    const gangTracker = document.getElementById('gang-tracker');
+    const holdemTracker = document.getElementById('holdem-tracker');
+    const chipsRack = document.getElementById('chips-rack-section');
+
+    if (isHoldem) {
+        if (gangTracker) gangTracker.classList.add('hidden');
+        if (holdemTracker) holdemTracker.classList.remove('hidden');
+        if (chipsRack) chipsRack.classList.add('hidden');
+
+        const potDisplay = document.getElementById('holdem-pot-display');
+        if (potDisplay) potDisplay.textContent = `${state.pot} Fichas`;
+
+        const blindsDisplay = document.getElementById('holdem-blinds-display');
+        if (blindsDisplay) blindsDisplay.textContent = `SB ${state.smallBlind} / BB ${state.bigBlind}`;
+
+        const phaseBadge = document.getElementById('holdem-phase-badge');
+        if (phaseBadge) phaseBadge.textContent = state.phase.toUpperCase();
+
+        const turnInd = document.getElementById('holdem-turn-indicator');
+        if (turnInd) {
+            if (state.phase === 'round_end') {
+                turnInd.textContent = 'Mano finalizada';
+            } else if (state.turnPlayerId === myPlayerId) {
+                turnInd.textContent = '👉 ¡TU TURNO DE ACTUAR!';
+            } else {
+                const turnP = state.players.find(p => p.id === state.turnPlayerId);
+                turnInd.textContent = `Turno: ${turnP ? turnP.name : '...'}`;
+            }
+        }
+    } else {
+        if (gangTracker) gangTracker.classList.remove('hidden');
+        if (holdemTracker) holdemTracker.classList.add('hidden');
+        if (chipsRack) chipsRack.classList.remove('hidden');
+        renderVaultsAndAlarms(state);
+        renderPhaseIndicator(state);
+    }
+
+    // Modal de Ventajas y Desventajas (si hay una carta nueva activa)
+    if (state.activePerk && state.activePerk.id !== lastShownPerkId && ['round_end', 'preflop'].includes(state.phase)) {
+        lastShownPerkId = state.activePerk.id;
+        const perkModal = document.getElementById('modal-perk-reveal');
+        const badgeHeader = document.getElementById('perk-badge-header');
+        const iconLarge = document.getElementById('perk-icon-large');
+        const titleEl = document.getElementById('perk-title');
+        const descEl = document.getElementById('perk-description');
+
+        if (perkModal && badgeHeader && titleEl && descEl) {
+            const isVentaja = (state.activePerk.type === 'ventaja');
+            badgeHeader.textContent = isVentaja ? '⭐ VENTAJA (POR ALARMA/FALLO)' : '🚨 DESVENTAJA (POR BÓVEDA/ÉXITO)';
+            badgeHeader.className = `perk-badge-header ${isVentaja ? 'is-ventaja' : 'is-desventaja'}`;
+            if (iconLarge) iconLarge.textContent = state.activePerk.icon || '⭐';
+            titleEl.textContent = state.activePerk.title;
+            descEl.textContent = state.activePerk.description;
+            perkModal.classList.add('active');
+            if (isVentaja) {
+                soundManager.playVictory();
+            } else {
+                soundManager.playAlarmBuzzer();
+            }
+        }
+    }
+
     renderCommunityCards(state.communityCards);
-    renderChipsRack(state);
+    if (!isHoldem) renderChipsRack(state);
     renderPokerStarsSeats(state);
     renderActionControls(state);
 
@@ -320,8 +620,8 @@ function renderGame(state) {
         pokerTable3D.updateState(state, myPlayerId);
     }
 
-    // Auto-showdown en River
-    if (state.phase === 'showdown' && !isShowdownRunning && network.isHost) {
+    // Auto-showdown en River (solo en The Gang)
+    if (state.gameMode !== 'texas_holdem' && state.phase === 'showdown' && !isShowdownRunning && network.isHost) {
         startAutomaticShowdown(state);
     }
 
@@ -652,7 +952,11 @@ function renderPokerStarsSeats(state) {
             dirClass = 'dir-right'; // Derecha
         }
 
-        pod.className = `poker-seat-pod ${dirClass} ${isMe ? 'is-me' : ''} ${player.ready ? 'is-ready' : ''} ${isSpotlight ? 'spotlight-active' : ''}`;
+        const isHoldem = (state.gameMode === 'texas_holdem');
+        const isActiveTurn = isHoldem && (state.turnPlayerId === player.id);
+        const isFolded = isHoldem && !!player.folded;
+
+        pod.className = `poker-seat-pod ${dirClass} ${isMe ? 'is-me' : ''} ${player.ready ? 'is-ready' : ''} ${isSpotlight ? 'spotlight-active' : ''} ${isActiveTurn ? 'is-active-turn' : ''} ${isFolded ? 'is-folded' : ''}`;
 
         // Radios calibrados para que nunca toquen el borde ni barras superior/inferior
         const radiusX = 42; // %
@@ -663,6 +967,15 @@ function renderPokerStarsSeats(state) {
 
         pod.style.left = `${leftPct}%`;
         pod.style.top = `${topPct}%`;
+
+        // Dealer Button (Texas Hold'em)
+        if (isHoldem && player.isDealer) {
+            const dealerBtn = document.createElement('div');
+            dealerBtn.className = 'dealer-button-badge';
+            dealerBtn.title = 'Dealer (Botón)';
+            dealerBtn.textContent = 'D';
+            pod.appendChild(dealerBtn);
+        }
 
         // Hand tag
         if (player.bestHand && (isSpotlight || ['round_end', 'game_over'].includes(state.phase))) {
@@ -689,7 +1002,7 @@ function renderPokerStarsSeats(state) {
         const mainCard = document.createElement('div');
         mainCard.className = 'seat-main-card';
 
-        if (player.finalRank) {
+        if (player.finalRank && !isHoldem) {
             const rankBadge = document.createElement('div');
             rankBadge.className = 'seat-rank-badge';
             rankBadge.title = 'Puesto de fuerza final';
@@ -710,14 +1023,38 @@ function renderPokerStarsSeats(state) {
         nameDiv.textContent = `${player.name} ${isMe ? '(Tú)' : ''}`;
         infoCol.appendChild(nameDiv);
 
-        const statusBadge = document.createElement('div');
-        statusBadge.className = 'seat-status-badge';
-        statusBadge.textContent = player.ready ? '✅ Listo' : '⏳ Eligiendo';
-        infoCol.appendChild(statusBadge);
+        if (isHoldem) {
+            // Chips en Texas Hold'em
+            const chipsSpan = document.createElement('div');
+            chipsSpan.className = 'seat-chips-count';
+            chipsSpan.textContent = `${player.chips ?? 1000} 🪙`;
+            infoCol.appendChild(chipsSpan);
+
+            const statusBadge = document.createElement('div');
+            statusBadge.className = 'seat-status-badge';
+            if (player.folded) {
+                statusBadge.textContent = '🏳️ Folded';
+                statusBadge.style.color = '#94a3b8';
+            } else if (isActiveTurn) {
+                statusBadge.textContent = '👉 Pensando...';
+                statusBadge.style.color = '#f59e0b';
+            } else if (player.currentBet > 0) {
+                statusBadge.textContent = `Apuesta: ${player.currentBet}`;
+                statusBadge.style.color = '#38bdf8';
+            } else {
+                statusBadge.textContent = 'En juego';
+            }
+            infoCol.appendChild(statusBadge);
+        } else {
+            const statusBadge = document.createElement('div');
+            statusBadge.className = 'seat-status-badge';
+            statusBadge.textContent = player.ready ? '✅ Listo' : '⏳ Eligiendo';
+            infoCol.appendChild(statusBadge);
+        }
 
         mainCard.appendChild(infoCol);
 
-        if (player.currentChip !== null) {
+        if (!isHoldem && player.currentChip !== null) {
             const colorClass = `chip-${(state.phaseColor && state.phaseColor.key) || 'white'}`;
             const chipBadge = document.createElement('div');
             chipBadge.className = `mini-chip-badge ${colorClass}`;
@@ -727,25 +1064,27 @@ function renderPokerStarsSeats(state) {
 
         pod.appendChild(mainCard);
 
-        // Historial de fases
-        const hist = player.chipsHistory || {};
-        const historyDiv = document.createElement('div');
-        historyDiv.className = 'seat-chips-history';
-        const phaseSlots = [
-            { key: 'preflop', cls: 'chip-white', title: 'Preflop' },
-            { key: 'flop', cls: 'chip-yellow', title: 'Flop' },
-            { key: 'turn', cls: 'chip-orange', title: 'Turn' },
-            { key: 'river', cls: 'chip-red', title: 'River' }
-        ];
-        phaseSlots.forEach(ph => {
-            const slot = document.createElement('span');
-            slot.className = `mini-chip-slot ${ph.cls}`;
-            slot.title = ph.title;
-            const val = hist[ph.key];
-            slot.textContent = (val !== null && val !== undefined) ? String(val) : '-';
-            historyDiv.appendChild(slot);
-        });
-        pod.appendChild(historyDiv);
+        // Historial de fases (Solo en The Gang cooperativo)
+        if (!isHoldem) {
+            const hist = player.chipsHistory || {};
+            const historyDiv = document.createElement('div');
+            historyDiv.className = 'seat-chips-history';
+            const phaseSlots = [
+                { key: 'preflop', cls: 'chip-white', title: 'Preflop' },
+                { key: 'flop', cls: 'chip-yellow', title: 'Flop' },
+                { key: 'turn', cls: 'chip-orange', title: 'Turn' },
+                { key: 'river', cls: 'chip-red', title: 'River' }
+            ];
+            phaseSlots.forEach(ph => {
+                const slot = document.createElement('span');
+                slot.className = `mini-chip-slot ${ph.cls}`;
+                slot.title = ph.title;
+                const val = hist[ph.key];
+                slot.textContent = (val !== null && val !== undefined) ? String(val) : '-';
+                historyDiv.appendChild(slot);
+            });
+            pod.appendChild(historyDiv);
+        }
 
         seatsContainer.appendChild(pod);
     });
@@ -1033,6 +1372,107 @@ function renderActionControls(state) {
 
     const me = state.players.find(p => p.id === myPlayerId);
     const isHost = network.isHost;
+
+    // Modo Texas Hold'em
+    if (state.gameMode === 'texas_holdem') {
+        if (state.phase === 'round_end') {
+            if (isHost) {
+                const btnNext = document.createElement('button');
+                btnNext.className = 'btn btn-primary';
+                btnNext.innerHTML = '🃏 Siguiente Mano';
+                btnNext.onclick = () => {
+                    soundManager.playCardDeal();
+                    network.startNewRound();
+                };
+                container.appendChild(btnNext);
+            } else {
+                const waitText = document.createElement('div');
+                waitText.style.color = 'var(--text-muted)';
+                waitText.innerHTML = 'Esperando al anfitrión para la siguiente mano...';
+                container.appendChild(waitText);
+            }
+            return;
+        }
+
+        if (['preflop', 'flop', 'turn', 'river'].includes(state.phase)) {
+            const isMyTurn = (state.turnPlayerId === myPlayerId);
+            const toCall = me ? Math.max(0, (state.currentBet || 0) - (me.currentBet || 0)) : 0;
+            const canCheck = (toCall === 0);
+
+            if (!isMyTurn || !me || me.folded || me.allIn) {
+                const statusBox = document.createElement('div');
+                statusBox.style.color = 'var(--text-muted)';
+                if (me && me.folded) statusBox.innerHTML = '🏳️ Te has retirado de esta mano.';
+                else if (me && me.allIn) statusBox.innerHTML = '🔥 Estás All-in.';
+                else {
+                    const turnP = state.players.find(p => p.id === state.turnPlayerId);
+                    statusBox.innerHTML = `⏳ Esperando a <strong>${turnP ? turnP.name : 'compañero'}</strong>...`;
+                }
+                container.appendChild(statusBox);
+                return;
+            }
+
+            // Botones de acción del jugador en turno
+            const btnFold = document.createElement('button');
+            btnFold.className = 'btn btn-danger';
+            btnFold.innerHTML = '🏳️ Fold';
+            btnFold.onclick = () => {
+                soundManager.playClick();
+                network.sendHoldemAction('fold');
+            };
+            container.appendChild(btnFold);
+
+            if (canCheck) {
+                const btnCheck = document.createElement('button');
+                btnCheck.className = 'btn btn-secondary';
+                btnCheck.innerHTML = '✋ Check';
+                btnCheck.onclick = () => {
+                    soundManager.playClick();
+                    network.sendHoldemAction('check');
+                };
+                container.appendChild(btnCheck);
+            } else {
+                const btnCall = document.createElement('button');
+                btnCall.className = 'btn btn-primary';
+                const callAmt = Math.min(me.chips, toCall);
+                btnCall.innerHTML = `🪙 Call (${callAmt})`;
+                btnCall.onclick = () => {
+                    soundManager.playChipClink();
+                    network.sendHoldemAction('call');
+                };
+                container.appendChild(btnCall);
+            }
+
+            // Raise
+            const minRaise = (state.currentBet || 0) + (state.bigBlind || 20);
+            if (me.chips > toCall) {
+                const raiseWrap = document.createElement('div');
+                raiseWrap.className = 'raise-box';
+
+                const btnRaise = document.createElement('button');
+                btnRaise.className = 'btn btn-gold';
+                btnRaise.innerHTML = '🔥 Subir';
+
+                const inputRaise = document.createElement('input');
+                inputRaise.type = 'number';
+                inputRaise.className = 'input-raise-amt';
+                inputRaise.min = minRaise;
+                inputRaise.step = state.bigBlind || 20;
+                inputRaise.value = minRaise;
+
+                btnRaise.onclick = () => {
+                    soundManager.playChipClink();
+                    const amt = parseInt(inputRaise.value, 10) || minRaise;
+                    network.sendHoldemAction('raise', amt);
+                };
+
+                raiseWrap.appendChild(btnRaise);
+                raiseWrap.appendChild(inputRaise);
+                container.appendChild(raiseWrap);
+            }
+        }
+        return;
+    }
 
     if (state.phase === 'lobby') {
         if (isHost) {
@@ -1399,6 +1839,13 @@ function returnToLobbyScreen() {
     currentGameState = null;
     isShowdownRunning = false;
 
+    document.body.classList.remove('theme-texas-holdem');
+    const tableArena = document.getElementById('table-arena-wrapper');
+    if (tableArena) tableArena.classList.remove('theme-texas-holdem');
+
+    const roomLobby = document.getElementById('room-lobby-screen');
+    if (roomLobby) roomLobby.classList.add('hidden');
+
     document.getElementById('game-screen').classList.add('hidden');
     document.getElementById('header-room-info').classList.add('hidden');
     const btnLeave = document.getElementById('btn-leave-game');
@@ -1410,6 +1857,8 @@ function returnToLobbyScreen() {
     const chatWin = document.getElementById('chat-window');
     if (chatWin) chatWin.classList.add('hidden');
 
+    const perkModal = document.getElementById('modal-perk-reveal');
+    if (perkModal) perkModal.classList.remove('active');
     const editProfileModal = document.getElementById('modal-edit-profile');
     if (editProfileModal) editProfileModal.classList.remove('active');
     const recuentoModal = document.getElementById('modal-recuento');

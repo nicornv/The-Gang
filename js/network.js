@@ -380,6 +380,30 @@ class GameNetwork {
                 }
                 break;
             }
+
+            case 'UPDATE_ROOM_SETTINGS': {
+                if (this.game && this.game.phase === 'lobby') {
+                    this.game.setRoomSettings(msg.settings);
+                    this.broadcastState();
+                }
+                break;
+            }
+
+            case 'HOLDEM_ACTION': {
+                const pid = conn.metadata.playerId;
+                if (this.game && this.game.gameMode === 'texas_holdem') {
+                    this.game.handleHoldemAction(pid, msg.action, msg.amount);
+                    this.broadcastState();
+                }
+                break;
+            }
+
+            case 'KICK_PLAYER': {
+                if (this.isHost && msg.playerId) {
+                    this.removePlayer(msg.playerId);
+                }
+                break;
+            }
         }
     }
 
@@ -734,6 +758,29 @@ class GameNetwork {
         if (!this.isHost) return;
         this.game.removeBots();
         this.broadcastState();
+    }
+
+    updateRoomSettings(settings) {
+        if (this.isHost && this.game) {
+            this.game.setRoomSettings(settings);
+            this.broadcastState();
+        } else if (this.hostConn && this.hostConn.open) {
+            this.hostConn.send({ type: 'UPDATE_ROOM_SETTINGS', settings });
+        }
+    }
+
+    sendHoldemAction(action, amount = 0) {
+        if (this.isHost && this.game) {
+            this.game.handleHoldemAction(this.localPlayerId, action, amount);
+            this.broadcastState();
+        } else if (this.hostConn && this.hostConn.open) {
+            this.hostConn.send({ type: 'HOLDEM_ACTION', action, amount });
+        }
+    }
+
+    kickPlayer(playerId) {
+        if (!this.isHost) return;
+        this.removePlayer(playerId);
     }
 
     sendChatMessage(text, playerName, playerAvatar) {

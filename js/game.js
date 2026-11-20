@@ -18,6 +18,12 @@ if (typeof module !== 'undefined' && typeof require !== 'undefined') {
         global.BotPlayer = botModule.BotPlayer;
         global.BOT_NAMES = botModule.BOT_NAMES;
     }
+    if (typeof PerksDeck === 'undefined') {
+        const perksModule = require('./perks.js');
+        global.PerksDeck = perksModule.PerksDeck;
+        global.VENTAJAS_DEFINITIONS = perksModule.VENTAJAS_DEFINITIONS;
+        global.DESVENTAJAS_DEFINITIONS = perksModule.DESVENTAJAS_DEFINITIONS;
+    }
 }
 
 // Sanitizadores y Constantes de Seguridad
@@ -67,6 +73,8 @@ function isValidEmote(emote) {
 class OperacionBovedaGame {
     constructor(options = {}) {
         this.options = Object.assign({
+            gameMode: 'the_gang', // 'the_gang' o 'texas_holdem'
+            perksEnabled: false,  // Sistema de 10 Ventajas y 10 Desventajas
             maxVaults: 3,
             maxAlarms: 3,
             minPlayers: 3,
@@ -74,12 +82,24 @@ class OperacionBovedaGame {
             onStateChange: null
         }, options);
 
+        if (this.options.gameMode === 'texas_holdem') {
+            this.options.minPlayers = 2; // Texas Hold'em permite mano a mano (2 jugadores)
+        }
+
+        this.gameMode = this.options.gameMode;
+        this.perksEnabled = !!this.options.perksEnabled;
+        this.perksDeck = (typeof PerksDeck !== 'undefined') ? new PerksDeck() : null;
+        this.activePerk = null;
+        this.drawnPerksHistory = [];
+
         this.onStateChange = this.options.onStateChange;
         this.players = [];
         this.communityCards = [];
         this.deck = new Deck();
         this.phase = 'lobby'; // lobby, preflop, flop, turn, river, showdown, round_end, game_over
         this.round = 1;
+
+        // Estado The Gang (Operación Bóveda)
         this.vaultsCracked = 0;
         this.alarmsTriggered = 0;
         this.availableChips = [];
@@ -87,7 +107,45 @@ class OperacionBovedaGame {
         this.showdownResults = [];
         this.roundSuccess = null;
         this.failureReason = null;
+
+        // Estado Texas Hold'em Clásico
+        this.pot = 0;
+        this.currentBet = 0;
+        this.smallBlind = 10;
+        this.bigBlind = 20;
+        this.dealerIndex = 0;
+        this.turnPlayerIndex = 0;
+        this.lastRaiserIndex = null;
+        this.actedPlayers = new Set();
+        this.holdemWinners = [];
+
         this.log = [];
+    }
+
+    get turnPlayerId() {
+        const p = this.players[this.turnPlayerIndex];
+        return p ? p.id : null;
+    }
+
+    setRoomSettings(settings = {}, maybePerks) {
+        if (this.phase !== 'lobby') return false;
+        if (typeof settings === 'string') {
+            settings = { gameMode: settings, perksEnabled: !!maybePerks };
+        }
+        if (settings.gameMode) {
+            this.gameMode = settings.gameMode;
+            this.options.gameMode = settings.gameMode;
+            this.options.minPlayers = (this.gameMode === 'texas_holdem') ? 2 : 3;
+        }
+        if (typeof settings.perksEnabled === 'boolean') {
+            this.perksEnabled = settings.perksEnabled;
+            this.options.perksEnabled = settings.perksEnabled;
+            if (this.perksEnabled && !this.perksDeck && typeof PerksDeck !== 'undefined') {
+                this.perksDeck = new PerksDeck();
+            }
+        }
+        this.notifyChange();
+        return true;
     }
 
     notifyChange() {
@@ -124,7 +182,12 @@ class OperacionBovedaGame {
                 river: null
             },
             bestHand: null,
-            ready: false
+            ready: false,
+            // Propiedades Texas Hold'em
+            chips: 1000,
+            currentBet: 0,
+            folded: false,
+            allIn: false
         };
 
         this.players.push(player);
@@ -222,15 +285,285 @@ class OperacionBovedaGame {
 
     startNewGame() {
         if (this.players.length < this.options.minPlayers) {
-            return { success: false, message: `Se necesitan mínimo ${this.options.minPlayers} jugadores (puedes agregar cómplices bots).` };
+            return {
+                success: false,
+                message: `Se necesitan mínimo ${this.options.minPlayers} jugadores (puedes agregar cómplices bots).`
+            };
         }
 
-        this.vaultsCracked = 0;
-        this.alarmsTriggered = 0;
-        this.round = 1;
-        this.addLog(`--- ¡COMIENZA EL GOLPE! Objetivo: 3 Bóvedas sin activar 3 Alarmas ---`);
-        this.startNewRound();
+        if (this.gameMode === 'texas_holdem') {
+            this.startHoldemGame();
+        } else {
+            this.vaultsCracked = 0;
+            this.alarmsTriggered = 0;
+            this.round = 1;
+            this.activePerk = null;
+            if (this.perksDeck) this.perksDeck.reset();
+            this.addLog(`--- ¡COMIENZA EL GOLPE! Objetivo: 3 Bóvedas sin activar 3 Alarmas ---`);
+            this.startNewRound();
+        }
         return { success: true };
+    }
+
+    // ==========================================
+    // MODO COMPETITIVO: TEXAS HOLD'EM CLÁSICO
+    // ==========================================
+    startHoldemGame() {
+        this.round = 1;
+        this.dealerIndex = 0;
+        this.addLog(`--- ¡COMIENZA LA MESA DE TEXAS HOLD'EM CLÁSICO! ---`);
+        for (const p of this.players) {
+            p.chips = 1000;
+        }
+        this.startNewHoldemHand();
+    }
+
+    startNewHoldemHand() {
+        this.deck.reset();
+        this.communityCards = [];
+        this.pot = 0;
+        this.currentBet = this.bigBlind;
+        this.holdemWinners = [];
+        this.phase = 'preflop';
+        this.actedPlayers = new Set();
+
+        const activePlayers = this.players.filter(p => p.chips > 0);
+        if (activePlayers.length < 2) {
+            this.phase = 'game_over';
+            this.gameResult = 'victory';
+            this.addLog(`¡Partida terminada! ${activePlayers[0]?.name || 'Un jugador'} conquistó todas las fichas.`);
+            this.notifyChange();
+            return;
+        }
+
+        const total = this.players.length;
+        for (let i = 0; i < total; i++) {
+            const p = this.players[i];
+            p.cards = [this.deck.deal(), this.deck.deal()];
+            p.bestHand = evaluatePartialHand(p.cards);
+            p.currentBet = 0;
+            p.folded = (p.chips <= 0);
+            p.allIn = false;
+            p.ready = false;
+        }
+
+        // Posiciones de Ciegas
+        const sbIndex = (total === 2) ? this.dealerIndex : (this.dealerIndex + 1) % total;
+        const bbIndex = (total === 2) ? (this.dealerIndex + 1) % total : (this.dealerIndex + 2) % total;
+
+        const pSB = this.players[sbIndex];
+        const pBB = this.players[bbIndex];
+
+        const sbAmt = Math.min(pSB.chips, this.smallBlind);
+        pSB.chips -= sbAmt;
+        pSB.currentBet = sbAmt;
+        this.pot += sbAmt;
+        if (pSB.chips === 0) pSB.allIn = true;
+
+        const bbAmt = Math.min(pBB.chips, this.bigBlind);
+        pBB.chips -= bbAmt;
+        pBB.currentBet = bbAmt;
+        this.pot += bbAmt;
+        if (pBB.chips === 0) pBB.allIn = true;
+
+        // Turno inicial preflop: a la izquierda de la BB
+        this.turnPlayerIndex = (bbIndex + 1) % total;
+        this.skipInactiveHoldemPlayers();
+        this.lastRaiserIndex = bbIndex;
+
+        this.addLog(`Mano #${this.round}: Texas Hold'em. Ciegas: ${this.smallBlind}/${this.bigBlind}. Bote inicial: ${this.pot}.`);
+        this.notifyChange();
+        this.triggerHoldemBotIfTurn();
+    }
+
+    handleHoldemAction(playerId, action, amount = 0) {
+        if (this.gameMode !== 'texas_holdem') return { success: false, message: 'Modo incorrecto.' };
+        if (!['preflop', 'flop', 'turn', 'river'].includes(this.phase)) {
+            return { success: false, message: 'No es momento de apuestas.' };
+        }
+
+        const curPlayer = this.players[this.turnPlayerIndex];
+        if (!curPlayer || curPlayer.id !== playerId) {
+            return { success: false, message: 'No es tu turno de actuar.' };
+        }
+
+        const toCall = Math.max(0, this.currentBet - curPlayer.currentBet);
+
+        switch (action) {
+            case 'fold':
+                curPlayer.folded = true;
+                this.addLog(`${curPlayer.name} se retira (Fold).`);
+                break;
+
+            case 'check':
+                if (toCall > 0) {
+                    return { success: false, message: 'No puedes pasar, hay una apuesta pendiente.' };
+                }
+                this.addLog(`${curPlayer.name} pasa (Check).`);
+                break;
+
+            case 'call': {
+                const callAmt = Math.min(curPlayer.chips, toCall);
+                curPlayer.chips -= callAmt;
+                curPlayer.currentBet += callAmt;
+                this.pot += callAmt;
+                if (curPlayer.chips === 0) curPlayer.allIn = true;
+                this.addLog(`${curPlayer.name} iguala con ${callAmt} fichas (Call).`);
+                break;
+            }
+
+            case 'raise': {
+                const raiseTarget = Math.max(Number(amount) || 0, this.currentBet + this.bigBlind);
+                const diff = raiseTarget - curPlayer.currentBet;
+                const raiseAmt = Math.min(curPlayer.chips, diff);
+                curPlayer.chips -= raiseAmt;
+                curPlayer.currentBet += raiseAmt;
+                this.pot += raiseAmt;
+                if (curPlayer.chips === 0) curPlayer.allIn = true;
+                this.currentBet = curPlayer.currentBet;
+                this.lastRaiserIndex = this.turnPlayerIndex;
+                this.actedPlayers.clear();
+                this.addLog(`${curPlayer.name} sube la apuesta a ${this.currentBet} fichas (Raise).`);
+                break;
+            }
+        }
+
+        this.actedPlayers.add(curPlayer.id);
+
+        // Verificar si queda solo un jugador sin retirarse
+        const activePlayers = this.players.filter(p => !p.folded);
+        if (activePlayers.length === 1) {
+            this.endHoldemHand(activePlayers);
+            return { success: true };
+        }
+
+        // Comprobar si la ronda de apuestas concluyó
+        if (this.isHoldemBettingRoundComplete()) {
+            this.advanceHoldemBettingRound();
+        } else {
+            this.advanceHoldemTurn();
+        }
+
+        this.notifyChange();
+        return { success: true };
+    }
+
+    isHoldemBettingRoundComplete() {
+        const activeUnfolded = this.players.filter(p => !p.folded);
+        const notAllIn = activeUnfolded.filter(p => !p.allIn);
+        if (notAllIn.length <= 1 && activeUnfolded.every(p => p.currentBet === this.currentBet || p.allIn)) {
+            return true;
+        }
+        return activeUnfolded.every(p => this.actedPlayers.has(p.id) && (p.currentBet === this.currentBet || p.allIn));
+    }
+
+    advanceHoldemBettingRound() {
+        for (const p of this.players) {
+            p.currentBet = 0;
+        }
+        this.currentBet = 0;
+        this.actedPlayers.clear();
+        this.lastRaiserIndex = null;
+
+        if (this.phase === 'preflop') {
+            this.communityCards = [this.deck.deal(), this.deck.deal(), this.deck.deal()];
+            this.phase = 'flop';
+            this.addLog(`FLOP: [${this.communityCards.map(c => c.toString()).join(' ')}]. Bote: ${this.pot}.`);
+        } else if (this.phase === 'flop') {
+            this.communityCards.push(this.deck.deal());
+            this.phase = 'turn';
+            this.addLog(`TURN: [${this.communityCards.map(c => c.toString()).join(' ')}]. Bote: ${this.pot}.`);
+        } else if (this.phase === 'turn') {
+            this.communityCards.push(this.deck.deal());
+            this.phase = 'river';
+            this.addLog(`RIVER: [${this.communityCards.map(c => c.toString()).join(' ')}]. Bote: ${this.pot}.`);
+        } else if (this.phase === 'river') {
+            this.phase = 'showdown';
+            this.resolveHoldemShowdown();
+            return;
+        }
+
+        for (const p of this.players) {
+            if (!p.folded) {
+                p.bestHand = getBestHand([...p.cards, ...this.communityCards]);
+            }
+        }
+
+        this.turnPlayerIndex = (this.dealerIndex + 1) % this.players.length;
+        this.skipInactiveHoldemPlayers();
+        this.triggerHoldemBotIfTurn();
+    }
+
+    resolveHoldemShowdown() {
+        const activePlayers = this.players.filter(p => !p.folded);
+        for (const p of activePlayers) {
+            p.bestHand = getBestHand([...p.cards, ...this.communityCards]);
+        }
+
+        activePlayers.sort((a, b) => compareHandScores(b.bestHand.score, a.bestHand.score));
+        const bestScore = activePlayers[0].bestHand.score;
+        const winners = activePlayers.filter(p => compareHandScores(p.bestHand.score, bestScore) === 0);
+
+        this.endHoldemHand(winners);
+    }
+
+    endHoldemHand(winners) {
+        const splitPot = Math.floor(this.pot / winners.length);
+        for (const w of winners) {
+            w.chips += splitPot;
+        }
+
+        this.holdemWinners = winners.map(w => ({
+            id: w.id,
+            name: w.name,
+            avatar: w.avatar,
+            amount: splitPot,
+            handName: w.bestHand ? w.bestHand.name : 'Retirada de los rivales'
+        }));
+
+        const winnerNames = winners.map(w => w.name).join(', ');
+        this.addLog(`🏆 ${winnerNames} gana la mano llevándose ${this.pot} fichas.`);
+        this.pot = 0;
+        this.phase = 'round_end';
+        this.dealerIndex = (this.dealerIndex + 1) % this.players.length;
+        this.round++;
+        this.notifyChange();
+    }
+
+    advanceHoldemTurn() {
+        const total = this.players.length;
+        this.turnPlayerIndex = (this.turnPlayerIndex + 1) % total;
+        this.skipInactiveHoldemPlayers();
+        this.notifyChange();
+        this.triggerHoldemBotIfTurn();
+    }
+
+    skipInactiveHoldemPlayers() {
+        const total = this.players.length;
+        let attempts = 0;
+        while (attempts < total) {
+            const p = this.players[this.turnPlayerIndex];
+            if (!p.folded && !p.allIn && p.chips > 0) {
+                break;
+            }
+            this.turnPlayerIndex = (this.turnPlayerIndex + 1) % total;
+            attempts++;
+        }
+    }
+
+    triggerHoldemBotIfTurn() {
+        if (this.phase === 'round_end' || this.phase === 'game_over') return;
+        const curPlayer = this.players[this.turnPlayerIndex];
+        if (curPlayer && curPlayer.isBot && !curPlayer.folded && !curPlayer.allIn) {
+            setTimeout(() => {
+                if (this.phase === 'round_end' || this.phase === 'game_over') return;
+                const state = this.getStateForPlayer(curPlayer.id);
+                if (typeof BotPlayer !== 'undefined' && typeof BotPlayer.decideHoldemAction === 'function') {
+                    const decision = BotPlayer.decideHoldemAction(curPlayer, state);
+                    this.handleHoldemAction(curPlayer.id, decision.action, decision.amount || 0);
+                }
+            }, 650);
+        }
     }
 
     startNewRound() {
@@ -657,9 +990,19 @@ class OperacionBovedaGame {
         if (this.roundSuccess) {
             this.vaultsCracked++;
             this.addLog(`🏦 ¡ÉXITO ROTUNDO! Bóveda ${this.vaultsCracked}/3 abierta.`);
+            if (this.perksEnabled && this.perksDeck && this.vaultsCracked < this.options.maxVaults) {
+                this.activePerk = this.perksDeck.draw('desventaja');
+                this.drawnPerksHistory.push(this.activePerk);
+                this.addLog(`🚨 DESVENTAJA ACTIVADA para la siguiente ronda: [${this.activePerk.title}] - ${this.activePerk.description}`);
+            }
         } else {
             this.alarmsTriggered++;
             this.addLog(`🚨 ¡ALARMA DISPARADA! Nivel de alarma: ${this.alarmsTriggered}/3.`);
+            if (this.perksEnabled && this.perksDeck && this.alarmsTriggered < this.options.maxAlarms) {
+                this.activePerk = this.perksDeck.draw('ventaja');
+                this.drawnPerksHistory.push(this.activePerk);
+                this.addLog(`⭐ VENTAJA ACTIVADA para la siguiente ronda: [${this.activePerk.title}] - ${this.activePerk.description}`);
+            }
         }
 
         // Comprobar condiciones de victoria / derrota
@@ -685,24 +1028,20 @@ class OperacionBovedaGame {
     // Exportar estado sanitizado para red / UI
     getStateForPlayer(playerId) {
         const isRoundOver = ['round_end', 'game_over'].includes(this.phase);
+        const curTurnPlayer = this.players[this.turnPlayerIndex];
 
         return {
+            gameMode: this.gameMode,
+            perksEnabled: this.perksEnabled,
+            activePerk: this.activePerk ? { ...this.activePerk } : null,
             phase: this.phase,
             round: this.round,
+            // The Gang
             vaultsCracked: this.vaultsCracked,
             alarmsTriggered: this.alarmsTriggered,
             maxVaults: this.options.maxVaults,
             maxAlarms: this.options.maxAlarms,
             phaseColor: this.getPhaseColor(),
-            communityCards: this.communityCards.map(c => ({
-                id: c.id,
-                rank: c.rank,
-                suit: c.suit,
-                label: c.label,
-                symbol: c.suitSymbol,
-                color: c.color,
-                suitName: c.suitName
-            })),
             availableChips: this.availableChips,
             canAdvance: this.canAdvancePhase(),
             roundSuccess: this.roundSuccess,
@@ -719,10 +1058,27 @@ class OperacionBovedaGame {
                 handDesc: r.bestHand.description,
                 comparisonText: r.comparisonText
             })),
-            players: this.players.map(p => {
+            // Texas Hold'em
+            pot: this.pot,
+            currentBet: this.currentBet,
+            smallBlind: this.smallBlind,
+            bigBlind: this.bigBlind,
+            dealerIndex: this.dealerIndex,
+            turnPlayerId: curTurnPlayer ? curTurnPlayer.id : null,
+            holdemWinners: this.holdemWinners,
+            communityCards: this.communityCards.map(c => ({
+                id: c.id,
+                rank: c.rank,
+                suit: c.suit,
+                label: c.label,
+                symbol: c.suitSymbol,
+                color: c.color,
+                suitName: c.suitName
+            })),
+            players: this.players.map((p, idx) => {
                 const isMe = p.id === playerId;
                 const isRevealedInShowdown = this.showdownResults.some(r => r.player.id === p.id);
-                const showCards = isMe || isRoundOver || isRevealedInShowdown;
+                const showCards = isMe || isRoundOver || isRevealedInShowdown || (this.gameMode === 'texas_holdem' && this.phase === 'showdown' && !p.folded);
 
                 return {
                     id: p.id,
@@ -733,7 +1089,13 @@ class OperacionBovedaGame {
                     chipsHistory: p.chipsHistory,
                     ready: p.ready,
                     finalRank: isRoundOver ? p.finalRank : null,
-                    // Solo reveladas si ya le tocó en la resolución o terminó la ronda
+                    // Propiedades Texas Hold'em
+                    chips: p.chips,
+                    currentBet: p.currentBet,
+                    folded: p.folded,
+                    allIn: p.allIn,
+                    isDealer: (idx === this.dealerIndex),
+                    isTurn: (idx === this.turnPlayerIndex),
                     cards: showCards ? p.cards.map(c => ({
                         id: c.id,
                         rank: c.rank,
@@ -757,6 +1119,13 @@ class OperacionBovedaGame {
     // Serializar estado completo autoritativo para migración de anfitrión si el Host abandona
     serializeFullGame() {
         return {
+            gameMode: this.gameMode,
+            perksEnabled: this.perksEnabled,
+            activePerk: this.activePerk,
+            pot: this.pot,
+            currentBet: this.currentBet,
+            dealerIndex: this.dealerIndex,
+            turnPlayerIndex: this.turnPlayerIndex,
             phase: this.phase,
             round: this.round,
             vaultsCracked: this.vaultsCracked,
@@ -777,6 +1146,10 @@ class OperacionBovedaGame {
                 currentChip: p.currentChip,
                 chipsHistory: Object.assign({}, p.chipsHistory),
                 ready: p.ready,
+                chips: p.chips,
+                currentBet: p.currentBet,
+                folded: p.folded,
+                allIn: p.allIn,
                 finalRank: p.finalRank || null
             })),
             log: this.log
@@ -785,6 +1158,13 @@ class OperacionBovedaGame {
 
     restoreFromSerialized(data) {
         if (!data) return;
+        this.gameMode = data.gameMode || 'the_gang';
+        this.perksEnabled = !!data.perksEnabled;
+        this.activePerk = data.activePerk || null;
+        this.pot = data.pot || 0;
+        this.currentBet = data.currentBet || 0;
+        this.dealerIndex = data.dealerIndex || 0;
+        this.turnPlayerIndex = data.turnPlayerIndex || 0;
         this.phase = data.phase || 'lobby';
         this.round = data.round || 1;
         this.vaultsCracked = data.vaultsCracked || 0;
@@ -812,8 +1192,12 @@ class OperacionBovedaGame {
                 cards: restoredCards,
                 currentChip: p.currentChip,
                 chipsHistory: Object.assign({ preflop: null, flop: null, turn: null, river: null }, p.chipsHistory),
-                bestHand,
                 ready: !!p.ready,
+                chips: p.chips !== undefined ? p.chips : 1000,
+                currentBet: p.currentBet || 0,
+                folded: !!p.folded,
+                allIn: !!p.allIn,
+                bestHand,
                 finalRank: p.finalRank || null
             };
         });
